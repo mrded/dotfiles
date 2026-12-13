@@ -1,5 +1,9 @@
 #!/bin/bash
-# Usage: sudo ./hide-and-clean-user.sh /Users/<name>
+# Hide a macOS user from the login window and Finder, then delete caches and
+# other rebuildable data from their home folder.
+
+[ -z "$1" ] && echo "Usage: sudo $0 /Users/<name>" && exit 1
+[ "$(id -u)" -ne 0 ] && echo "Must be run with sudo" && exit 1
 
 HOME_DIR="${1%/}"
 USER_NAME="$(basename "$HOME_DIR")"

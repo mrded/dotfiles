@@ -227,3 +227,4 @@ Skills are either auto-triggered by context or manually invoked with `/skill-nam
 
 - `source ~/dotfiles/zsh/init.zsh` - Load zsh configuration (robbyrussell theme + nvm auto-switch)
 - `./scripts/killport.sh <port>` - Kill any process running on the specified port.
+- `sudo ./scripts/archive-user.sh /Users/<name>` - Hide a macOS user from the login window and Finder, then delete their caches and rebuildable data (Docker, npm, nvm, bun, pnpm, Trash) and print the remaining size.
