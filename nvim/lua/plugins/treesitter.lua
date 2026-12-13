@@ -1,91 +1,76 @@
 -- Syntax highlighting
+-- NOTE: tracks the `main` branch (full rewrite, requires tree-sitter-cli).
+-- There is no `nvim-treesitter.configs` module anymore: parsers are installed via
+-- `require('nvim-treesitter').install()` and highlighting is started by Neovim itself.
+local parsers = {
+  -- Part of the core functionality of Neovim.
+  'c', 'lua', 'vim', 'vimdoc', 'query',
+
+  'dockerfile',
+  'regex',
+  'graphql',
+  'make',
+  'bash',
+  'cmake',
+
+  'html',
+  'css',
+  'scss',
+
+  'json',
+  'json5',
+  'yaml',
+  'markdown',
+  'markdown_inline',
+
+  'javascript',
+  'typescript',
+  'tsx',
+  'jsdoc',
+
+  'hcl',
+  'terraform',
+}
+
 local config = function()
-  local status_ok, nvim_treesitter = pcall(require, 'nvim-treesitter.configs')
-  if not status_ok then
-    return
-  end
+  local ts = require('nvim-treesitter')
 
-  nvim_treesitter.setup {
-    -- One of "all", "maintained" (parsers with maintainers), or a list of languages
-    ensure_installed = {
-
-      -- Part of the core functionality of Neovim.
-      'c', 'lua', 'vim', 'vimdoc', 'query',
-
-      'dockerfile',
-
-      -- 'gomod',
-      -- 'go',
-
-      'regex',
-      'graphql',
-      -- 'http',
-
-      -- 'python',
-      -- 'ruby',
-
-      -- 'php',
-      -- 'phpdoc',
-
-      'make',
-      'bash',
-      -- 'cpp',
-      'cmake',
-
-      'html',
-      'css',
-      'scss',
-      -- 'vue',
-
-      'json',
-      'json5',
-      'yaml',
-      'markdown',
-
-      'javascript',
-      'typescript',
-      'jsdoc',
-
-      'hcl',
-      -- 'todotxt'
-    },
-
-    -- Install languages synchronously (only applied to `ensure_installed`)
-    sync_install = false,
-    auto_install = true,
-
-    -- List of parsers to ignore installing
-    ignore_install = {},
-
-    incremental_selection = {
-      enable = false,
-      -- Not sure I need this.
-    },
-
-    indent = {
-      enable = false
-      -- Not sure I need this.
-    },
-
-    highlight = {
-      enable = true,
-      -- list of language that will be disabled
-      disable = {},
-      -- Setting this to true will run `:h syntax` and tree-sitter at the same time.
-      -- Set this to `true` if you depend on 'syntax' being enabled (like for indentation).
-      -- Using this option may slow down your editor, and you may see some duplicate highights.
-      -- Instead of true it can also be a list of languages
-      additional_vim_regex_highlighting = false,
-    },
-  }
+  -- No-op for parsers that are already installed (runs asynchronously)
+  ts.install(parsers)
 
   -- use the markdown parser for mdx filetypes
   -- @see: https://phelipetls.github.io/posts/mdx-syntax-highlight-treesitter-nvim/
   vim.treesitter.language.register('markdown', 'mdx')
+
+  -- Enable treesitter highlighting for any filetype that has a parser;
+  -- install missing (but supported) parsers on demand, like the old `auto_install`.
+  local available = {}
+  for _, lang in ipairs(ts.get_available()) do available[lang] = true end
+
+  vim.api.nvim_create_autocmd('FileType', {
+    group = vim.api.nvim_create_augroup('dotfiles-treesitter', { clear = true }),
+    callback = function(args)
+      local lang = vim.treesitter.language.get_lang(args.match)
+      if not lang then return end
+
+      if pcall(vim.treesitter.start, args.buf, lang) then return end
+
+      if available[lang] and not vim.tbl_contains(ts.get_installed(), lang) then
+        ts.install({ lang }):await(function()
+          if vim.api.nvim_buf_is_valid(args.buf) then
+            pcall(vim.treesitter.start, args.buf, lang)
+          end
+        end)
+      end
+    end,
+  })
 end
 
 return {
   src = 'nvim-treesitter/nvim-treesitter',
-  install = function() require('nvim-treesitter.install').update({ with_sync = true }) end,
+  install = function()
+    vim.cmd.packadd('nvim-treesitter')
+    require('nvim-treesitter').update():wait(300000)
+  end,
   config = config
 }

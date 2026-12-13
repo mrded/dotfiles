@@ -31,8 +31,8 @@ M.on_attach = function(client, bufnr)
   end, opts)
 
   vim.keymap.set('n', 'gr', vim.lsp.buf.references, opts)
-  vim.keymap.set('n', 'ge', vim.diagnostic.goto_next, opts)
-  vim.keymap.set('n', 'gE', vim.diagnostic.goto_prev, opts)
+  vim.keymap.set('n', 'ge', function() vim.diagnostic.jump({ count = 1, float = true }) end, opts)
+  vim.keymap.set('n', 'gE', function() vim.diagnostic.jump({ count = -1, float = true }) end, opts)
 end
 
 return M

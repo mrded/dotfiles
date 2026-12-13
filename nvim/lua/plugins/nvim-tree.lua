@@ -1,7 +1,7 @@
 -- File explorer
 return {
   src = 'nvim-tree/nvim-tree.lua',
-  tag = 'v1.15.0',
+  tag = 'v1.20.0',
   config = function()
     -- disable netrw
     vim.g.loaded_netrw = 1

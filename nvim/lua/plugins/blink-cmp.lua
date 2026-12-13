@@ -1,7 +1,7 @@
 -- Completion with blink.cmp
 return {
   src = 'saghen/blink.cmp',
-  tag = 'v1.7.0',
+  tag = 'v1.10.2',
   config = function()
     require('blink.cmp').setup({
       keymap = {
