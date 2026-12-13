@@ -53,9 +53,9 @@
       "version": "'v1.31.0'"
     },
     "mason.nvim": {
-      "rev": "44d1e90e1f66e077268191e3ee9d2ac97cc18e65",
+      "rev": "2a6940af80375532e5e9e7c1f2fc6319a1b7a69d",
       "src": "https://github.com/williamboman/mason.nvim",
-      "version": "'v2.2.1'"
+      "version": "'v2.3.1'"
     },
     "milli.nvim": {
       "rev": "48415bf96bf463c5bb1010e02aa03ffbed0cf1a9",
