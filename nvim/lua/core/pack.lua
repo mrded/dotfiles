@@ -139,45 +139,46 @@ local function collect_specs()
   return specs, configs, install_hooks, nil
 end
 
--- Run install hooks for newly installed plugins.
+-- Install hooks run through vim.pack's PackChanged event: on first install and
+-- after every update that changes the plugin's code (e.g. telescope-fzf-native
+-- needs `make` after each source update).
 --
--- On failure the plugin directory is removed via vim.pack.del() so that the
--- next :PackSync treats it as missing and retries the full install from scratch.
--- This avoids a permanently broken plugin sitting on disk with no way to recover
--- short of manual intervention.
-local function run_hooks(install_hooks, plugin_names_filter)
-  local installed = vim.pack.get()
+-- A failed hook leaves the plugin on disk and reports how to retry, instead of
+-- deleting it (deleting turned a failed rebuild into a missing plugin).
+local function run_hook(name, hook, path)
+  print("Running install hook for " .. name)
 
-  local filter_set
-  if plugin_names_filter then
-    filter_set = {}
-    for _, name in ipairs(plugin_names_filter) do filter_set[name] = true end
+  local ok, err
+  if type(hook) == "string" then
+    local result = vim.system({ "sh", "-c", hook }, { cwd = path, text = true }):wait()
+    ok, err = result.code == 0, vim.trim((result.stderr or "") .. (result.stdout or ""))
+  elseif type(hook) == "function" then
+    vim.cmd.packadd(name)
+    ok, err = pcall(hook)
+  else
+    return
   end
 
-  for _, plugin in ipairs(installed) do
-    local name = plugin.spec.name
-    if (not filter_set or filter_set[name]) and install_hooks[name] then
-      local hook = install_hooks[name]
-      if type(hook) == "string" then
-        print("Running install hook for " .. name)
-        vim.fn.system("cd " .. vim.fn.shellescape(plugin.path) .. " && " .. hook)
-        if vim.v.shell_error ~= 0 then
-          vim.notify("Install hook failed for " .. name .. ", removing plugin", vim.log.levels.ERROR)
-          vim.pack.del({ name }, { force = true })
-        end
-      elseif type(hook) == "function" then
-        vim.schedule(function()
-          print("Running install hook for " .. name)
-          local ok, err = pcall(hook)
-          if not ok then
-            vim.notify("Install hook error for " .. name .. ": " .. err, vim.log.levels.ERROR)
-            vim.notify("Removing " .. name .. " so :PackSync retries", vim.log.levels.ERROR)
-            vim.pack.del({ name }, { force = true })
-          end
-        end)
+  if not ok then
+    vim.notify(
+      "Install hook failed for " .. name .. ":\n" .. tostring(err) ..
+      "\nFix the cause, then run `:packdel! " .. name .. "` and :PackSync to reinstall.",
+      vim.log.levels.ERROR
+    )
+  end
+end
+
+local function register_hooks(install_hooks)
+  vim.api.nvim_create_autocmd("PackChanged", {
+    group = vim.api.nvim_create_augroup("dotfiles-pack-hooks", { clear = true }),
+    callback = function(ev)
+      local data = ev.data
+      local hook = install_hooks[data.spec.name]
+      if hook and (data.kind == "install" or data.kind == "update") then
+        run_hook(data.spec.name, hook, data.path)
       end
-    end
-  end
+    end,
+  })
 end
 
 -- Load plugin configurations
@@ -194,7 +195,7 @@ function M.load_configs(configs, installed_names)
   end
 end
 
--- Sync all plugins
+-- Sync all plugins: remove undeclared, install missing, update to declared versions
 function M.sync()
   local specs, _, install_hooks, failed = collect_specs()
 
@@ -207,7 +208,9 @@ function M.sync()
     return
   end
 
-  -- Prune undeclared plugins
+  register_hooks(install_hooks)
+
+  -- Prune undeclared plugins (also drops their lockfile entries)
   local declared = {}
   for _, spec in ipairs(specs) do declared[spec.name] = true end
 
@@ -219,53 +222,21 @@ function M.sync()
   if #to_remove > 0 then
     print("Removing " .. #to_remove .. " undeclared plugin(s)...")
     for _, name in ipairs(to_remove) do print("  - " .. name) end
-    vim.pack.del(to_remove, { force = true })
-  end
-
-  -- Update unpinned plugins by fetching, checking for new commits, then deleting and
-  -- re-cloning only when an update exists. Re-cloning rather than pulling ensures the
-  -- install hook reruns (e.g. telescope-fzf-native needs `make` after every source update).
-  -- If the fetch fails (no network, etc.) the plugin is left as-is.
-  local installed = dir_set(pack_dir)
-  for _, spec in ipairs(specs) do
-    if installed[spec.name] and not spec.version then
-      local path = vim.fn.shellescape(pack_dir .. "/" .. spec.name)
-      vim.fn.system("git -C " .. path .. " fetch --quiet 2>/dev/null")
-      if vim.v.shell_error == 0 then
-        local head       = vim.trim(vim.fn.system("git -C " .. path .. " rev-parse HEAD"))
-        local fetch_head = vim.trim(vim.fn.system("git -C " .. path .. " rev-parse FETCH_HEAD"))
-        if head ~= fetch_head then
-          vim.fn.delete(pack_dir .. "/" .. spec.name, "rf")
-          installed[spec.name] = nil
-        end
-      end
+    if not pcall(vim.pack.del, to_remove, { force = true }) then
+      -- Not tracked by vim.pack (e.g. no lockfile entry): delete directly
+      for _, name in ipairs(to_remove) do vim.fn.delete(pack_dir .. "/" .. name, "rf") end
     end
   end
 
-  -- Install all missing plugins (genuinely absent + just-deleted unpinned ones)
-  local missing_specs = {}
-  for _, spec in ipairs(specs) do
-    if not installed[spec.name] then table.insert(missing_specs, spec) end
-  end
+  -- Install missing plugins and register every declared version with vim.pack
+  vim.pack.add(specs, { load = false, confirm = false })
 
-  if #missing_specs > 0 then
-    vim.pack.add(missing_specs, { load = true, confirm = false })
+  -- Move every plugin to its declared version: newest commit for unpinned plugins,
+  -- the given tag/branch/SHA for pinned ones (so changing `tag` needs no reinstall)
+  local names = vim.tbl_map(function(s) return s.name end, specs)
+  vim.pack.update(names, { force = true })
 
-    -- Wait for clones to complete, then run install hooks
-    local new_names = vim.tbl_map(function(s) return s.name end, missing_specs)
-    local function wait_and_run_hooks()
-      for _, name in ipairs(new_names) do
-        if vim.fn.isdirectory(pack_dir .. "/" .. name) == 0 then
-          vim.defer_fn(wait_and_run_hooks, 100)
-          return
-        end
-      end
-      run_hooks(install_hooks, new_names)
-    end
-    vim.schedule(wait_and_run_hooks)
-  end
-
-  print("\nSync complete! Restart NeoVim to load new plugins.")
+  print("\nSync complete! Restart NeoVim (:restart) to load changes.")
 end
 
 -- Remove all installed plugins (clean slate, no confirmation)
@@ -288,7 +259,7 @@ for _, arg in ipairs(vim.v.argv) do
 end
 
 -- Auto-load configs on startup (without installing missing plugins)
-local specs, configs, _, failed = collect_specs()
+local specs, configs, install_hooks, failed = collect_specs()
 
 if not specs then
   vim.notify(
@@ -299,8 +270,17 @@ if not specs then
   return M
 end
 
+register_hooks(install_hooks)
+
 local installed_names = dir_set(pack_dir)
-for name in pairs(installed_names) do pcall(vim.cmd.packadd, name) end
+
+-- Activate installed plugins through vim.pack so it tracks them (and their
+-- declared versions) in the lockfile. Missing plugins are left to :PackSync.
+local installed_specs = vim.tbl_filter(function(s) return installed_names[s.name] end, specs)
+local ok, err = pcall(vim.pack.add, installed_specs, { load = true, confirm = false })
+if not ok then
+  vim.notify("vim.pack.add failed: " .. tostring(err), vim.log.levels.ERROR)
+end
 
 M.load_configs(configs, installed_names)
 

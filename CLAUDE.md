@@ -35,7 +35,7 @@ This is a personal dotfiles repository containing configuration files for variou
 
 ### NeoVim Plugin Management
 
-- **Install/update**: `:PackSync` - install missing, update unpinned, remove undeclared (non-interactive)
+- **Install/update**: `:PackSync` - install missing, move every plugin to its declared version, remove undeclared (non-interactive)
 - **Wipe all plugins**: `:PackNuke` - delete everything, no confirmation
 - **Reinstall from scratch**: `:PackNuke` then `:PackSync`
 - **Update TreeSitter**: `nvim +TSUpdate`
@@ -54,7 +54,7 @@ This is a personal dotfiles repository containing configuration files for variou
 | `src` | `string` | `'author/repo'` or full URL (required) |
 | `tag` | `string` | Pin to tag, branch, or SHA (omit for latest) |
 | `requires` | `table` | Array of `{ src = '...' }` / `{ src = '...', tag = '...' }` (optional) |
-| `install` | `string\|function` | Runs once on first install, in the plugin directory (optional) |
+| `install` | `string\|function` | Runs after install and after every update, in the plugin directory (optional) |
 | `config` | `function` | Runs on every startup for installed plugins (optional) |
 
 **Rules**:
@@ -138,18 +138,19 @@ brew install --cask neovide
 - **Parallel Installation**: vim.pack downloads plugins in parallel for fast setup
 - **Dependency Management**: Dependencies are automatically deduplicated (pinned specs win over unpinned)
 - **Auto-remove**: Undeclared plugins are automatically removed during `:PackSync`
-- **Auto-update**: Unpinned plugins (no `tag`) are updated on every `:PackSync`
+- **Auto-update**: Unpinned plugins (no `tag`) are updated on every `:PackSync`; pinned plugins are moved to their `tag` (via `vim.pack.update()`, in place, no re-clone)
+- **Startup**: installed plugins are activated with `vim.pack.add()` (so `:checkhealth vim.pack` sees them); missing ones are only reported — `:PackSync` installs them
+- **Install hooks**: run from the `PackChanged` event on install/update; a failing hook keeps the plugin on disk and reports how to retry (`:packdel! <name>` then `:PackSync`)
+- **Lockfile**: `nvim/nvim-pack-lock.json` is tracked in git and records the exact revision of every plugin
 - **LSP Servers**: Managed by Mason and install automatically
 - **Local paths**: Not supported — use git remotes instead
 - **CLI safety**: `nvim +PackSync` and `nvim +PackNuke` skip plugin startup loading to avoid noise
 - **Commands**:
-  - `:PackSync` - install missing, update unpinned, remove undeclared, run install hooks
+  - `:PackSync` - install missing, update to declared versions, remove undeclared, run install hooks
   - `:PackNuke` - delete `~/.local/share/nvim/site/pack/core/` with no confirmation
 
-- **Version change workflow**:
-  1. Edit `tag` in the spec (or remove it to track latest)
-  2. For a single plugin: `rm -rf ~/.local/share/nvim/site/pack/core/opt/<plugin>` then `:PackSync`
-  3. For all plugins: `:PackNuke` then `:PackSync`
+- **Version change workflow**: edit `tag` in the spec (or remove it to track latest), then `:PackSync`
+- **Built-in commands** also work: `:packupdate` (interactive review of updates), `:packdel <name>`
 
 ### Current Setup
 

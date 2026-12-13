@@ -44,7 +44,7 @@
       "src": "https://github.com/arkav/lualine-lsp-progress"
     },
     "lualine.nvim": {
-      "rev": "a905eeebc4e63fdc48b5135d3bf8aea5618fb21c",
+      "rev": "221ce6b2d999187044529f49da6554a92f740a96",
       "src": "https://github.com/nvim-lualine/lualine.nvim"
     },
     "mason-lspconfig.nvim": {
@@ -58,7 +58,7 @@
       "version": "'v2.3.1'"
     },
     "milli.nvim": {
-      "rev": "48415bf96bf463c5bb1010e02aa03ffbed0cf1a9",
+      "rev": "b69890078dfde44cf71d192bbb02027f81aff1b1",
       "src": "https://github.com/Amansingh-afk/milli.nvim"
     },
     "nvim-comment": {
@@ -90,7 +90,7 @@
       "version": "'v0.1.4'"
     },
     "telescope-fzf-native.nvim": {
-      "rev": "6fea601bd2b694c6f2ae08a6c6fab14930c60e2c",
+      "rev": "b25b749b9db64d375d782094e2b9dce53ad53a40",
       "src": "https://github.com/nvim-telescope/telescope-fzf-native.nvim"
     },
     "telescope.nvim": {
@@ -112,7 +112,7 @@
       "src": "https://github.com/ruanyl/vim-gh-line"
     },
     "vim-illuminate": {
-      "rev": "0d1e93684da00ab7c057410fecfc24f434698898",
+      "rev": "1cc33d347c574c3bd21a4852fc9ffed677c1c58c",
       "src": "https://github.com/RRethy/vim-illuminate"
     },
     "vim-terraform": {
