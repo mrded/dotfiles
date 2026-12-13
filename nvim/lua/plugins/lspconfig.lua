@@ -35,7 +35,7 @@ local config = function()
         on_attach = function(client, bufnr)
           lsp_config.on_attach(client, bufnr)
           vim.api.nvim_create_autocmd("BufWritePre", {
-            buffer = bufnr,
+            buf = bufnr,
             command = "EslintFixAll",
           })
         end,
